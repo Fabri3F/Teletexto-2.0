@@ -42,19 +42,19 @@ Todo el código usa TypeScript: Preact y Vite en el cliente, CLI Node en la inge
     - Tratar `esDatoDePrueba` ausente o inválido como `true`
     - _Requirements: 10.3, 13.1, 13.2, 13.3, 13.4, 13.8, 17.3_
 
-  - [ ]* 2.2 Escribir prueba de propiedad para el ida y vuelta del contenido
+  - [x]* 2.2 Escribir prueba de propiedad para el ida y vuelta del contenido
     - **Property 1: Ida y vuelta del contenido (parser e impresor)**
     - **Validates: Requirements 13.4, 13.5, 9.7**
 
-  - [ ]* 2.3 Escribir prueba de propiedad para archivos inválidos
+  - [x]* 2.3 Escribir prueba de propiedad para archivos inválidos
     - **Property 2: Archivos inválidos se rechazan completos y no alteran el contenido anterior**
     - **Validates: Requirements 13.1, 13.2, 13.3, 13.8, 9.6**
 
-  - [ ]* 2.4 Escribir prueba de propiedad para la configuración de páginas
+  - [x]* 2.4 Escribir prueba de propiedad para la configuración de páginas
     - **Property 3: Configuración de páginas válida**
     - **Validates: Requirements 17.2, 17.3**
 
-  - [ ]* 2.5 Escribir prueba de propiedad para el dato de prueba por defecto
+  - [x]* 2.5 Escribir prueba de propiedad para el dato de prueba por defecto
     - **Property 4: Dato de prueba por defecto**
     - **Validates: Requirements 10.2, 10.3**
 
@@ -368,7 +368,7 @@ Todo el código usa TypeScript: Preact y Vite en el cliente, CLI Node en la inge
     - Crear `public/_headers` con CSP sin scripts ni estilos en línea, X-Content-Type-Options, X-Frame-Options y HSTS, la redirección HTTPS y el límite de 60 solicitudes por 60 s con 429 y `Retry-After`
     - _Requirements: 15.1, 15.2, 15.7, 15.8, 15.9, 16.2_
 
-  - [ ] 14.2 Implementar el Worker de administración
+  - [x] 14.2 Implementar el Worker de administración
     - `authorize` con JWT firmado, rol admin y expiración, 401 y 403 con registro de fecha, IP y recurso, y disparo del workflow de ingesta
     - _Requirements: 15.3, 15.4, 15.10_
 
