@@ -1,0 +1,83 @@
+{
+  "$id": "teletexto/manifest.schema.json",
+  "title": "Manifiesto de contenido de Teletexto 2.0 (/manifest.json)",
+  "description": "Qué páginas existen, su umbral de desactualización y los recursos compartidos (alertas y geometría), con el hash SHA-256 y el tamaño sin comprimir de cada archivo publicado (Requisitos 7.4, 7.10, 9.7 y 17.2). Lo genera la ingesta a partir de los archivos ya serializados.",
+  "type": "object",
+  "required": ["version", "generadoEn", "paginas", "recursos"],
+  "additionalProperties": false,
+  "properties": {
+    "version": {
+      "description": "Versión del formato del manifiesto, no del contenido.",
+      "const": "1"
+    },
+    "generadoEn": { "$ref": "comun.schema.json#/$defs/fechaHoraUtc" },
+    "paginas": {
+      "description": "Una entrada por página publicada, ordenadas por número y sin repetir número.",
+      "type": "array",
+      "minItems": 1,
+      "items": { "$ref": "#/$defs/entradaPagina" }
+    },
+    "recursos": {
+      "description": "Siempre dos: `alertas` y `geo`, cada uno una sola vez y en ese orden. El esquema valida cada recurso; el orden y la ausencia de repetidos los comprueba `validarManifiesto` de la ingesta (JSON Schema draft-07 no puede expresarlo).",
+      "type": "array",
+      "minItems": 2,
+      "maxItems": 2,
+      "items": { "oneOf": [{ "$ref": "#/$defs/recursoAlertas" }, { "$ref": "#/$defs/recursoGeo" }] }
+    }
+  },
+  "$defs": {
+    "hash": {
+      "description": "SHA-256 del archivo tal como se escribió, en hexadecimal minúscula y sin prefijo.",
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}$"
+    },
+    "bytes": {
+      "description": "Tamaño del archivo sin comprimir, en bytes.",
+      "type": "integer",
+      "minimum": 0
+    },
+    "entradaPagina": {
+      "type": "object",
+      "required": ["numero", "titulo", "ruta", "hash", "bytes", "umbralHoras"],
+      "additionalProperties": false,
+      "properties": {
+        "numero": { "$ref": "comun.schema.json#/$defs/numeroPagina" },
+        "titulo": { "type": "string", "minLength": 1, "maxLength": 40 },
+        "ruta": {
+          "description": "Ruta del archivo de la página: /p/NNN.json.",
+          "type": "string",
+          "pattern": "^/p/[1-9][0-9]{2}\\.json$"
+        },
+        "hash": { "$ref": "#/$defs/hash" },
+        "bytes": { "$ref": "#/$defs/bytes" },
+        "umbralHoras": {
+          "description": "Umbral_de_Desactualización en horas, tomado de la página (6 para 101 y 400, 24 para 100 y 200).",
+          "type": "integer",
+          "minimum": 1
+        }
+      }
+    },
+    "recursoAlertas": {
+      "type": "object",
+      "required": ["id", "ruta", "hash", "bytes"],
+      "additionalProperties": false,
+      "properties": {
+        "id": { "const": "alertas" },
+        "ruta": { "const": "/d/alertas.json" },
+        "hash": { "$ref": "#/$defs/hash" },
+        "bytes": { "$ref": "#/$defs/bytes" }
+      }
+    },
+    "recursoGeo": {
+      "type": "object",
+      "required": ["id", "ruta", "hash", "bytes"],
+      "additionalProperties": false,
+      "properties": {
+        "id": { "const": "geo" },
+        "ruta": { "const": "/geo/departamentos.json" },
+        "hash": { "$ref": "#/$defs/hash" },
+        "bytes": { "$ref": "#/$defs/bytes" }
+      }
+    }
+  }
+}

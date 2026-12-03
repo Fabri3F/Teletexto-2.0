@@ -21,6 +21,7 @@
     "test:watch": "vitest",
     "test:e2e": "playwright test",
     "typecheck": "tsc --noEmit -p tsconfig.json && npm run typecheck --workspaces --if-present",
+    "ingest": "node tools/ingest/cli.ts",
     "seguridad": "node tools/ci/seguridad.ts",
     "seguridad:secretos": "node tools/ci/secretos.ts",
     "seguridad:bundle": "node tools/ci/bundle.ts"

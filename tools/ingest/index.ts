@@ -36,3 +36,40 @@ export {
   type TablaMapeo,
 } from './mapeoNiveles.ts';
 export { cargarContenido, type ErrorConector, type ErrorDeCarga, type FallaConector, type OpcionesCarga } from './cargaConectores.ts';
+// Tarea 2.8: CLI de ingesta, generación de la salida, manifiesto, bloqueo y escritor de dist/.
+export { crearConectorDePrueba, ID_FUENTE_PRUEBA } from './fuentePrueba.ts';
+export {
+  construirManifiesto,
+  printManifiesto,
+  RUTA_ALERTAS,
+  RUTA_GEO,
+  RUTA_MANIFIESTO,
+  rutaDePagina,
+  rutaEnDisco,
+  sha256Hex,
+  UMBRALES_MVP,
+  validarManifiesto,
+  VERSION_MANIFIESTO,
+} from './manifiesto.ts';
+export {
+  generarSalida,
+  PROPIEDAD_DE_LA_INGESTA,
+  validarGeometria,
+  type ArchivoGenerado,
+  type EntradaGeneracion,
+  type ErrorGeneracion,
+  type SalidaGenerada,
+} from './generarSalida.ts';
+export { adquirirBloqueo, procesoExisteReal, type DependenciasBloqueo, type EstadoProceso, type ResultadoBloqueo } from './bloqueo.ts';
+export {
+  fsReal,
+  MARCADOR_TEMPORAL,
+  publicar,
+  rutasDeSalida,
+  type DependenciasPublicacion,
+  type EntradaPublicacion,
+  type EstadoPublicacion,
+  type FsOps,
+  type ResultadoPublicacion,
+} from './escritorAtomico.ts';
+export { CODIGOS_DE_SALIDA, ejecutarIngesta, type DependenciasCli } from './cli.ts';
