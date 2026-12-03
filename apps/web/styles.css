@@ -1,3 +1,20 @@
+/*
+ * Estilos del cliente (tarea 7.4, bloque 4). Requisitos 6.1, 6.3, 6.4, 6.5, 6.9, 6.10, 18.1, 18.2, 18.3, 18.4 y 18.5.
+ *
+ * Una sola hoja, con CSS propio y la fuente monoespaciada del sistema: sin frameworks, sin fuentes web y sin recursos externos. La CSP (public/_headers) no admite
+ * estilos en línea, `url()`, `@import` ni `@font-face`: todo lo visual son clases de esta hoja. Las pruebas de `estilos.test.ts` leen este archivo.
+ *
+ * COLOR. Solo la paleta del teletexto. Todo texto llega a 7:1 (6.5): blanco, amarillo, cian y verde sobre negro; blanco y amarillo sobre azul; negro sobre amarillo, cian,
+ * verde y blanco. El rojo, el magenta y el azul NO se usan como texto (no llegan a 7:1). El anillo de foco (blanco) solo cae junto a fondos negros o azules (3:1 o más): ningún
+ * control enfocable está dentro de un contenedor amarillo, cian, verde o blanco.
+ *
+ * TAMAÑOS. Desde 1280 px el texto base es de 24 px o más, y escala con la pantalla hasta 3840 px sin ignorar el tamaño de texto que eligió el usuario (6.3, 18.5). El diseño
+ * va de 320 px (por debajo se mantiene ese ancho y se desplaza en horizontal, 6.9) a 3840 px (por encima se mantiene ese ancho, centrado, 6.10). Los controles miden 44 x 44 px o
+ * más (6.4). Ningún texto es menor que 1rem. El orden visual es el del DOM: no se usa `order` ni inversión de filas o columnas (18.4).
+ *
+ * Solo hay dos consultas de medios: el ancho de 1280 px (6.3) y la capacidad de pasar el puntero (`hover`).
+ */
+
 /* Paleta clásica del teletexto: 8 colores sobre fondo negro. */
 :root {
   --negro: #000000;
@@ -8,36 +25,82 @@
   --magenta: #ff00ff;
   --cian: #00ffff;
   --blanco: #ffffff;
+  /* Foco: línea blanca de 2 px por fuera y contorno negro de 2 px junto al elemento (a11y/paleta.ts, FOCO). */
+  --foco-linea: var(--blanco);
+  --foco-contorno: var(--negro);
+  --espacio: 0.5rem;
+  /* Lado mínimo de un control táctil: 44 px, o 2.75rem si el texto es más grande (Requisito 6.4). */
+  --toque: max(44px, 2.75rem);
 }
 
 * {
   box-sizing: border-box;
 }
 
+html {
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
+}
+
 body {
-  margin: 0;
+  /* De 320 px a 3840 px; fuera de ese rango se mantiene el diseño de 320 px o de 3840 px, centrado (Requisitos 6.9 y 6.10). */
+  min-width: 320px;
+  max-width: 3840px;
+  margin: 0 auto;
   background: var(--negro);
   color: var(--blanco);
   font-family: ui-monospace, 'Cascadia Mono', Consolas, 'Courier New', monospace;
   font-size: 1rem;
   line-height: 1.5;
+  /* Una URL o una referencia larga se parte en vez de provocar desplazamiento horizontal (Requisitos 6.1 y 18.5). */
+  overflow-wrap: anywhere;
 }
 
-/* Cuadrícula de unas 40 columnas, como el teletexto original. */
+/* Lectura a distancia en televisores y pantallas grandes (Requisito 6.3). */
+@media (min-width: 1280px) {
+  html {
+    font-size: max(24px, 150%, min(1.5vw, 57.6px));
+  }
+}
+
+/* Columna de teletexto: unas 40 columnas, centrada. */
 .pantalla {
+  width: 100%;
   max-width: 40ch;
   min-height: 100vh;
+  min-height: 100dvh;
   margin: 0 auto;
-  padding: 0 0.5rem 1rem;
+  padding: 0 var(--espacio) 1rem;
+}
+
+/* Etiqueta_de_Prueba: primera línea visible, antes de la cabecera (Requisito 10.1). */
+.etiqueta-prueba {
+  margin: 0 calc(-1 * var(--espacio));
+  padding: 0.25rem var(--espacio);
+  background: var(--amarillo);
+  color: var(--negro);
+  font-weight: bold;
+  text-align: center;
 }
 
 .cabecera {
-  margin: 0 -0.5rem;
-  padding: 0.25rem 0.5rem;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--espacio);
+  margin: 0 calc(-1 * var(--espacio));
+  padding: 0.25rem var(--espacio);
   background: var(--azul);
   color: var(--blanco);
   font-weight: bold;
   letter-spacing: 0.1em;
+}
+
+.cabecera__numero {
+  margin-block: 0;
+  margin-inline-end: auto;
+  color: var(--amarillo);
+  font-size: 1.5rem;
 }
 
 .titulo {
@@ -50,9 +113,131 @@ p {
   margin: 0 0 0.5rem;
 }
 
-/* Lectura a distancia en televisores y pantallas grandes (Requisito 6.3). */
-@media (min-width: 1280px) {
-  html {
-    font-size: 24px;
+/* Metadatos_de_Página: una columna, la etiqueta sobre su valor. */
+.metadatos {
+  display: grid;
+  gap: 0.25rem;
+  margin: 0 0 1rem;
+}
+
+.metadatos__etiqueta {
+  color: var(--cian);
+}
+
+.metadatos__valor {
+  margin: 0 0 0.5rem;
+}
+
+.enlace-original {
+  display: inline-flex;
+  align-items: center;
+  min-width: var(--toque);
+  min-height: var(--toque);
+  color: var(--cian);
+  text-decoration: underline;
+}
+
+/* Controles y teclas: cian o blancos con texto negro. Siempre de 44 x 44 px o más. */
+.control,
+.tecla {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: var(--toque);
+  min-height: var(--toque);
+  padding: 0.25rem 0.75rem;
+  border: 0;
+  border-radius: 0;
+  background: var(--cian);
+  color: var(--negro);
+  font: inherit;
+  font-weight: bold;
+  text-decoration: none;
+  cursor: pointer;
+}
+
+.tecla {
+  background: var(--blanco);
+  font-size: 1.25rem;
+}
+
+@media (hover: hover) {
+  .control:hover,
+  .tecla:hover {
+    background: var(--amarillo);
   }
+}
+
+.control:active,
+.tecla:active {
+  background: var(--verde);
+}
+
+/* Teclado numérico: tres columnas; el 0 va solo, en la columna central. */
+.teclado {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(var(--toque), 1fr));
+  gap: var(--espacio);
+  max-width: 20rem;
+  margin: 1rem 0;
+  padding: 0;
+  border: 0;
+}
+
+.tecla--cero {
+  grid-column: 2;
+}
+
+/* Mensajes: se distinguen por el borde (cian; rojo y doble en los errores), nunca por un texto rojo. */
+.mensaje {
+  margin: 1rem 0;
+  padding: 0.5rem;
+  border: 0.25rem solid var(--cian);
+}
+
+.mensaje--error {
+  border-color: var(--rojo);
+  border-style: double;
+}
+
+.mensaje__titulo {
+  margin: 0 0 0.25rem;
+  color: var(--amarillo);
+  font-size: 1.25rem;
+}
+
+.mensaje__acciones {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--espacio);
+  margin-top: 0.5rem;
+}
+
+/* Texto solo para lectores de pantalla: sigue en el árbol de accesibilidad (no se oculta con display ni visibility). */
+.solo-lectores {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  border: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+/*
+ * Foco visible (Requisito 18.3): contorno negro de 2 px junto al elemento (sombra) y línea blanca de 2 px por fuera (contorno). El contorno del navegador queda como pieza
+ * principal para que el foco se vea también con los colores forzados del sistema. Con el ratón no se muestra el anillo; con el teclado y el mando sí, también cuando el
+ * foco llega por código (por ejemplo, al contenido principal con tabindex="-1" después de navegar).
+ */
+:focus {
+  outline: 2px solid var(--foco-linea);
+  outline-offset: 2px;
+  box-shadow: 0 0 0 2px var(--foco-contorno);
+}
+
+:focus:not(:focus-visible) {
+  outline: none;
+  box-shadow: none;
 }

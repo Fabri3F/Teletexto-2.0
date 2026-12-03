@@ -15,7 +15,8 @@ import {
   entornoConCanarios,
   valorCanario,
 } from './constantes.ts';
-import { RAIZ } from './ayudas-de-prueba.ts';
+import { analizarArchivos, type ArchivoBundle, type Regla } from './analisis.ts';
+import { RAIZ, polyfillDeVite } from './ayudas-de-prueba.ts';
 
 // Tarea 14.5. Requisitos 15.4 y 15.5. Comprobaciones de que la configuración de los controles no se debilita sin que alguien
 // tenga que tocar estas pruebas (y, por tanto, sin una revisión): excepciones de Gitleaks, workflow, scripts y constantes.
@@ -224,13 +225,162 @@ describe('constantes', () => {
     expect(leer('tools/ci/constantes.ts')).toContain('PENDIENTE (tarea 10.4)');
   });
 
-  it('las excepciones de red son solo el fetch de Vite, con justificación', () => {
-    expect(EXCEPCIONES_RED.map((e) => [e.id, e.mecanismo])).toEqual([['vite-modulepreload-polyfill', 'fetch']]);
-    expect(EXCEPCIONES_RED[0]?.justificacion.length).toBeGreaterThan(40);
+  it('las excepciones de red son solo dos, las dos de fetch y con justificación: el polyfill de Vite y la llamada del cliente a su propio origen', () => {
+    expect(EXCEPCIONES_RED.map((e) => [e.id, e.mecanismo])).toEqual([
+      ['vite-modulepreload-polyfill', 'fetch'],
+      ['fetch-del-cliente-mismo-origen', 'fetch'],
+    ]);
+    for (const excepcion of EXCEPCIONES_RED) expect(excepcion.justificacion.length).toBeGreaterThan(40);
+    expect(EXCEPCIONES_RED[1]?.justificacion).toContain('solicitar:((e,t)=>fetch(e,t))');
   });
 
   it('los destinos permitidos son solo los tres espacios de nombres W3C y las fuentes aprobadas son tres', () => {
     expect(NAMESPACES_PERMITIDOS).toEqual(['http://www.w3.org/2000/svg', 'http://www.w3.org/1999/xhtml', 'http://www.w3.org/1998/Math/MathML']);
     expect(FUENTES_PERMITIDAS.map((f) => f.prefijo)).toEqual(['apps/web/', 'packages/modelo/', 'node_modules/preact/']);
+  });
+});
+
+// Excepción de fetch del cliente (tarea 7.4, bloque 6, autorizada por el usuario). Solo se admite la forma exacta que genera el bundle: `solicitar:((e,t)=>fetch(e,t))`,
+// dentro de un archivo que contiene al consumidor de `solicitar`. La regla `red_fetch` sigue activa para cualquier otro uso de `fetch`.
+describe('excepción de fetch del cliente a su propio origen', () => {
+  const js = (contenido: string): ArchivoBundle => ({ ruta: 'assets/index-abc123.js', contenido });
+  const reglas = (contenido: string): Regla[] => analizarArchivos([js(contenido)]).map((h) => h.regla);
+  /** La forma que emite Vite 8 al minificar `solicitar: ((url, init) => fetch(url, init)) as FetchDeRed`. */
+  const LLAMADA = 'solicitar:((e,t)=>fetch(e,t))';
+  /** El único consumidor de `solicitar` en la aplicación, tal como queda minificado (`data/redDePaginas.ts`). */
+  const CONSUMIDOR = 'async function p(e,t,n){let r=new AbortController;return await e.solicitar(t,{signal:r.signal,headers:{Accept:`application/json`}})}';
+  const completo = (llamada = LLAMADA, consumidor = CONSUMIDOR): string => `${consumidor}var x={${llamada},programar:me};`;
+
+  describe('lo que se admite', () => {
+    it('la llamada exacta con su consumidor no tiene infracciones', () => {
+      expect(reglas(completo())).toEqual([]);
+    });
+
+    it('los nombres de los parámetros cambian de un build a otro: se admiten otros nombres, con $ y varias letras', () => {
+      expect(reglas(completo('solicitar:((a,b)=>fetch(a,b))'))).toEqual([]);
+      expect(reglas(completo('solicitar:(($a,b2)=>fetch($a,b2))'))).toEqual([]);
+      expect(reglas(completo('solicitar:((ee,e)=>fetch(ee,e))'))).toEqual([]);
+    });
+
+    it('convive con la excepción del polyfill de Vite: las dos juntas pasan', () => {
+      expect(reglas(`${polyfillDeVite()}${completo()}`)).toEqual([]);
+    });
+
+    it('el bundle real de la aplicación (compilado por el CI) tiene exactamente esa forma', () => {
+      // `apps/web/main.tsx` es la única fuente que toca fetch: una sola línea, con el nombre `solicitar`.
+      const principal = leer('apps/web/main.tsx');
+      expect(principal).toContain('solicitar: ((url, init) => fetch(url, init)) as FetchDeRed,');
+    });
+  });
+
+  describe('lo que NO se admite (la regla red_fetch sigue activa)', () => {
+    it('sin el consumidor de solicitar, ni la llamada exacta se exceptúa', () => {
+      expect(reglas(`var x={${LLAMADA}};`)).toEqual(['red_fetch']);
+    });
+
+    it('con un consumidor distinto (otra cabecera, otra señal, sin señal) tampoco', () => {
+      for (const consumidor of [
+        CONSUMIDOR.replace('Accept:`application/json`', 'Accept:`text/html`'),
+        CONSUMIDOR.replace('signal:r.signal,', ''),
+        CONSUMIDOR.replace('headers:{Accept:`application/json`}', 'headers:{}'),
+        CONSUMIDOR.replace('e.solicitar(', 'e.enviar('),
+      ]) {
+        expect(consumidor).not.toBe(CONSUMIDOR);
+        expect(reglas(completo(LLAMADA, consumidor))).toEqual(['red_fetch']);
+      }
+    });
+
+    it.each([
+      ['los argumentos en otro orden', 'solicitar:((e,t)=>fetch(t,e))'],
+      ['solo un argumento', 'solicitar:((e,t)=>fetch(e))'],
+      ['un argumento de más', 'solicitar:((e,t)=>fetch(e,t,1))'],
+      ['otro argumento derivado', 'solicitar:((e,t)=>fetch(e.href,t))'],
+      ['otro argumento derivado (segundo)', 'solicitar:((e,t)=>fetch(e,t.x))'],
+      ['otro identificador como primer argumento', 'solicitar:((e,t)=>fetch(n,t))'],
+      ['otro identificador como segundo argumento', 'solicitar:((e,t)=>fetch(e,n))'],
+      ['un número como argumento', 'solicitar:((e,t)=>fetch(e,0))'],
+      ['un destino literal relativo', 'solicitar:((e,t)=>fetch("/otro",t))'],
+      ['un destino literal en una plantilla', 'solicitar:((e,t)=>fetch(`/otro`,t))'],
+      ['un destino externo', 'solicitar:((e,t)=>fetch("https://api.anthropic.com/v1/messages",t))'],
+      ['self.fetch', 'solicitar:((e,t)=>self.fetch(e,t))'],
+      ['window.fetch', 'solicitar:((e,t)=>window.fetch(e,t))'],
+      ['globalThis.fetch', 'solicitar:((e,t)=>globalThis.fetch(e,t))'],
+      ['fetch con corchetes', 'solicitar:((e,t)=>window["fetch"](e,t))'],
+      ['fetch dentro de otra expresión', 'solicitar:((e,t)=>(fetch(e,t),fetch(e)))'],
+      ['la flecha sin el paréntesis exterior', 'solicitar:(e,t)=>fetch(e,t)'],
+      ['una flecha asíncrona', 'solicitar:(async(e,t)=>fetch(e,t))'],
+      ['una flecha con otro cuerpo', 'solicitar:((e,t)=>{return fetch(e,t)})'],
+      ['una función en lugar de una flecha', 'solicitar:function(e,t){return fetch(e,t)}'],
+      ['tres parámetros', 'solicitar:((e,t,n)=>fetch(e,t))'],
+      ['un solo parámetro', 'solicitar:(e=>fetch(e,e))'],
+      ['dos parámetros con el mismo nombre', 'solicitar:((e,e)=>fetch(e,e))'],
+      ['otra propiedad', 'enviar:((e,t)=>fetch(e,t))'],
+      ['una propiedad que solo termina en solicitar', 'xsolicitar:((e,t)=>fetch(e,t))'],
+      ['una propiedad con mayúscula', 'Solicitar:((e,t)=>fetch(e,t))'],
+      ['sin los dos puntos de la propiedad', 'solicitar((e,t)=>fetch(e,t))'],
+      ['una asignación en lugar de una propiedad', 'solicitar=((e,t)=>fetch(e,t))'],
+      ['el fetch sin la flecha', 'fetch(e,t)'],
+    ])('%s', (_nombre, llamada) => {
+      expect(reglas(completo(llamada))).toContain('red_fetch');
+    });
+
+    it('un fetch distinto en el mismo archivo se rechaza aunque la llamada prevista esté presente', () => {
+      for (const extra of ['function g(u){return fetch(u)}', 'fetch("/p/100.json")', 'var a=fetch', 'self.fetch(u)', 'window["fetch"](u)']) {
+        const hallazgos = analizarArchivos([js(`${completo()}${extra}`)]);
+        expect(hallazgos.map((h) => h.regla)).toContain('red_fetch');
+        // Solo se rechaza el fetch añadido, no la llamada prevista.
+        expect(hallazgos.length).toBeGreaterThanOrEqual(1);
+      }
+    });
+
+    it('con la llamada prevista presente, un segundo fetch sigue contando y el prevista no cuenta', () => {
+      const hallazgos = analizarArchivos([js(`${completo()}function g(u){return fetch(u)}`)]);
+      expect(hallazgos.filter((h) => h.regla === 'red_fetch')).toHaveLength(1);
+      const posicion = `${completo()}function g(u){return `.length;
+      expect(hallazgos[0]?.columna).toBe(posicion + 1);
+    });
+
+    it('la excepción es solo para fetch: los demás mecanismos de red siguen rechazados', () => {
+      const hallazgos = reglas(`${completo()}var r=new XMLHttpRequest;navigator.sendBeacon(u);new WebSocket(u);new EventSource(u);importScripts(u);import(u)`);
+      expect(hallazgos).toEqual(expect.arrayContaining(['red_xmlhttprequest', 'red_sendbeacon', 'red_websocket', 'red_eventsource', 'red_importscripts', 'import_dinamico']));
+      expect(hallazgos).not.toContain('red_fetch');
+    });
+
+    it('un destino externo escrito en el bundle se sigue rechazando con la excepción presente', () => {
+      expect(reglas(`${completo()}var u="https://cdn.ejemplo.com/x.js";`)).toEqual(['destino_externo']);
+      // Un destino de un proveedor de IA tiene su propia regla, también activa.
+      expect(reglas(`${completo()}var u="https://api.anthropic.com/v1/messages";`)).toContain('resumidor_ia');
+    });
+
+    it('una referencia suelta a fetch junto a la llamada prevista (sin llamarla) también se rechaza', () => {
+      expect(reglas(`${completo()}var b=fetch;`)).toEqual(['red_fetch']);
+      expect(reglas(`${completo()}var b=window.fetch.bind(window);`)).toEqual(['red_fetch']);
+    });
+
+  });
+
+  describe('la fuente de la aplicación', () => {
+    const sinComentarios = (texto: string): string => texto.replace(/\/\*[\s\S]*?\*\//g, '').replace(/(^|[^:'"`])\/\/.*$/gm, '$1');
+    const IDENTIFICADOR_FETCH = /(?<![\w$])fetch(?![\w$])/g;
+
+    /** Todos los archivos de código de la aplicación que no son pruebas. */
+    function fuentesDelCliente(): string[] {
+      const base = join(RAIZ, 'apps', 'web');
+      return readdirSync(base, { recursive: true, encoding: 'utf8' })
+        .map((ruta) => ruta.replaceAll('\\', '/'))
+        .filter((ruta) => /\.(ts|tsx)$/.test(ruta) && !/\.(test|e2e)\.tsx?$/.test(ruta) && !ruta.includes('node_modules') && !ruta.endsWith('vite.config.ts'));
+    }
+
+    it('solo apps/web/main.tsx usa el identificador fetch, y lo usa una sola vez', () => {
+      const usos = fuentesDelCliente()
+        .map((ruta) => ({ ruta, veces: [...sinComentarios(leer(`apps/web/${ruta}`)).matchAll(IDENTIFICADOR_FETCH)].length }))
+        .filter((f) => f.veces > 0);
+      expect(usos).toEqual([{ ruta: 'main.tsx', veces: 1 }]);
+    });
+
+    it('esa única vez es la llamada prevista', () => {
+      const codigo = sinComentarios(leer('apps/web/main.tsx'));
+      expect(codigo.match(/.*\bfetch\b.*/g)).toEqual(['    solicitar: ((url, init) => fetch(url, init)) as FetchDeRed,']);
+    });
   });
 });

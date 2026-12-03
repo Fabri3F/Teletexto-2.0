@@ -136,6 +136,27 @@ export const EXCEPCIONES_RED: readonly ExcepcionRed[] = [
       'Polyfill de modulepreload que Vite agrega al bundle. Precarga con fetch los archivos que el HTML declara en <link rel="modulepreload">, ' +
       'del mismo origen. No contiene ningún destino propio ni lo escribe la aplicación.',
   },
+  {
+    // Tarea 7.4, bloque 6 (autorizada por el usuario). El Cliente_Web necesita UNA llamada a `fetch` para pedir `/p/NNN.json` y `/manifest.json` del mismo origen.
+    // En `apps/web/main.tsx` es la única línea que toca `fetch`: `solicitar: ((url, init) => fetch(url, init)) as FetchDeRed`. Todo lo demás recibe esa función
+    // inyectada (`data/redDePaginas.ts`), por eso la propiedad inyectada ya no se llama `fetch`.
+    // Vite 8 la emite minificada como `solicitar:((e,t)=>fetch(e,t))`. La excepción cubre SOLO esa forma:
+    //   - la propiedad se llama exactamente `solicitar` (no `xsolicitar`) y es una flecha de exactamente dos parámetros, distintos entre sí;
+    //   - `fetch` recibe exactamente esos dos parámetros, en ese orden y sin más argumentos (las referencias `\1` y `\2` obligan a que sean los mismos);
+    //   - la llamada está dentro de la flecha: no hay ningún destino escrito ahí.
+    // No cubre otro `fetch`, `self.fetch`, `globalThis.fetch`, `fetch` con corchetes, una flecha con otro cuerpo, ni un destino literal. Cualquier otro uso del
+    // identificador `fetch` en el mismo archivo se sigue rechazando con la regla `red_fetch`. Los destinos externos escritos en el bundle los sigue rechazando la regla
+    // `destino_externo`, con o sin esta excepción.
+    id: 'fetch-del-cliente-mismo-origen',
+    mecanismo: 'fetch',
+    funcion: /(?<![\w$])solicitar:\(\(([\w$]+),(?!\1\))([\w$]+)\)=>fetch\(\1,\2\)\)/g,
+    // El archivo debe contener además el único sitio que llama a `solicitar`: pide una ruta recibida como parámetro, con una señal propia y el encabezado de JSON.
+    // Si ese consumidor no está, la flecha no es la de la aplicación y no se exceptúa.
+    contexto: /await [\w$]+\.solicitar\([\w$]+,\{signal:[\w$]+\.signal,headers:\{Accept:`application\/json`\}\}\)/,
+    justificacion:
+      'Llamada de red del Cliente_Web a su propio origen: `/p/NNN.json` y `/manifest.json`. Es la única línea de la aplicación que usa fetch; el resto recibe la función ' +
+      'inyectada con el nombre `solicitar`. Solo se admite su forma exacta minificada: `solicitar:((e,t)=>fetch(e,t))`.',
+  },
 ];
 
 // ---------------------------------------------------------------------------------------------------------------------------
