@@ -1,0 +1,42 @@
+# Configuración de Gitleaks de Teletexto 2.0 (tarea 14.5, Requisito 15.4).
+# Se pasa siempre con --config (tools/ci/gitleaks.ts). Gitleaks 8.30.1, versión fijada en tools/ci/constantes.ts.
+#
+# Reglas:
+#   - Se extienden las reglas predeterminadas de Gitleaks.
+#   - Se agregan 2 reglas para claves privadas JWK, que las reglas predeterminadas no cubren. El Worker de administración usa
+#     JWK (workers/admin/jwt.ts rechaza un JWK con "d"). Exigen "kty" cerca de "d": las rutas SVG de public/geo/departamentos.json
+#     también usan la clave "d", pero llevan espacios, puntos y comas, y no tienen "kty".
+#
+# Excepciones: SOLO la lista de abajo. Cada una combina ruta Y valor exactos (condition = "AND") y apunta a una regla concreta.
+# No hay exclusiones de carpetas, ni línea base, ni .gitleaksignore. Una prueba (tools/ci/gitleaksConfig.test.ts) falla si aparece
+# otra sección: agregar una excepción debe pasar por revisión.
+
+title = "Teletexto 2.0"
+
+[extend]
+useDefault = true
+
+[[rules]]
+id = "jwk-private-key-kty-primero"
+description = "Clave privada JWK (kty antes del parámetro privado d)."
+regex = '''(?s)"kty"\s*:\s*"(?:EC|RSA|OKP)".{0,1000}?"d"\s*:\s*"([A-Za-z0-9_-]{43,})"'''
+secretGroup = 1
+keywords = ["kty"]
+
+[[rules]]
+id = "jwk-private-key-d-primero"
+description = "Clave privada JWK (parámetro privado d antes de kty)."
+regex = '''(?s)"d"\s*:\s*"([A-Za-z0-9_-]{43,})".{0,1000}?"kty"\s*:\s*"(?:EC|RSA|OKP)"'''
+secretGroup = 1
+keywords = ["kty"]
+
+# Excepción 1. Falso positivo confirmado: la regla genérica `generic-api-key` marca la constante de prueba
+# TOKEN_GITHUB_CANARIO. Es un valor ficticio y reconocible ("CANARIO_DE_PRUEBA_NO_FILTRAR"), no una credencial, y las pruebas de
+# workers/admin comprueban que nunca sale en una respuesta ni en un registro. Se exceptúa solo ese valor exacto, solo en ese
+# archivo y solo para esa regla: cualquier otro valor en ese archivo, o ese valor en otro archivo, se sigue detectando.
+[[allowlists]]
+description = "Canario ficticio de las pruebas del Worker de administración."
+condition = "AND"
+targetRules = ["generic-api-key"]
+paths = ['''^workers/admin/ayudas-de-prueba\.ts$''']
+regexes = ['''^ghp_CANARIO_DE_PRUEBA_NO_FILTRAR_0123456789$''']

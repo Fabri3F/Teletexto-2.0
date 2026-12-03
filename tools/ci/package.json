@@ -1,0 +1,10 @@
+{
+  "name": "@teletexto/ci",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Comprobaciones de seguridad para CI (tarea 14.5): Gitleaks sobre el historial y el bundle, y verificador propio del bundle del cliente.",
+  "type": "module",
+  "scripts": {
+    "typecheck": "tsc --noEmit -p tsconfig.json"
+  }
+}

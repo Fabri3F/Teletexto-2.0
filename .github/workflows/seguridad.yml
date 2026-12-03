@@ -1,0 +1,72 @@
+# Seguridad de CI (tarea 14.5, Requisitos 15.4 y 15.5).
+# - Gitleaks sobre el historial Git completo y sobre el bundle compilado.
+# - Verificador propio del bundle del cliente: sin claves ni credenciales, sin destinos externos, sin mecanismos de red no
+#   aprobados, sin solicitudes al Resumidor_IA y con los módulos aprobados.
+# Este workflow no usa ningún secreto: el build recibe valores canario ficticios. Cualquier paso que falle o no pueda ejecutarse
+# hace fallar el job. Las pruebas de tools/ci comprueban este archivo (versión y SHA-256 de Gitleaks, permisos, acciones fijadas).
+name: Seguridad
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: seguridad-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  seguridad:
+    name: Secretos y bundle del cliente
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    env:
+      # Deben coincidir con VERSION_GITLEAKS y SHA256_GITLEAKS['linux_x64.tar.gz'] de tools/ci/constantes.ts (lo comprueba una prueba).
+      GITLEAKS_VERSION: '8.30.1'
+      GITLEAKS_SHA256: '551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb'
+    steps:
+      - name: Descargar el código con todo el historial
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Instalar Node 24
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+
+      - name: Instalar Gitleaks (versión y SHA-256 fijados)
+        run: |
+          set -euo pipefail
+          archivo="gitleaks_${GITLEAKS_VERSION}_linux_x64.tar.gz"
+          destino="${RUNNER_TEMP}/gitleaks"
+          mkdir -p "${destino}"
+          curl --fail --silent --show-error --location --proto '=https' --tlsv1.2 \
+            --output "${destino}/${archivo}" \
+            "https://github.com/gitleaks/gitleaks/releases/download/v${GITLEAKS_VERSION}/${archivo}"
+          echo "${GITLEAKS_SHA256}  ${destino}/${archivo}" | sha256sum --check --strict -
+          tar --extract --gzip --file "${destino}/${archivo}" --directory "${destino}" gitleaks
+          echo "GITLEAKS_BIN=${destino}/gitleaks" >> "${GITHUB_ENV}"
+
+      - name: Gitleaks sobre el historial Git completo
+        run: node tools/ci/secretos.ts --historial
+
+      - name: Instalar dependencias
+        run: npm ci
+
+      - name: Pruebas de los verificadores de seguridad
+        run: npx vitest run tools/ci
+
+      - name: Compilar el cliente con valores canario
+        run: node tools/ci/construirConCanarios.ts
+
+      - name: Verificar el bundle del cliente
+        run: node tools/ci/bundle.ts
+
+      - name: Gitleaks sobre el bundle compilado
+        run: node tools/ci/secretos.ts --bundle
